@@ -105,10 +105,6 @@
   animation: splashFadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.5s forwards;
 }
 
-.animate-splash-badge {
-  animation: splashFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards;
-}
-
 .animate-splash-line {
   animation: splashLineGrow 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.65s both;
 }

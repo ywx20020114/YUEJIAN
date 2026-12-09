@@ -97,11 +97,6 @@ export const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
           </p>
           <div className="mt-3 h-[2px] w-28 origin-center rounded-full bg-gradient-to-r from-transparent via-cyan-300 to-transparent animate-splash-line" />
         </div>
-
-        {/* 领域徽章 */}
-        <p className="mt-5 rounded-full border border-white/10 bg-white/5 px-3.5 py-1 text-[11px] font-medium tracking-wider text-slate-300 opacity-0 backdrop-blur-sm animate-splash-badge">
-          有机半导体前沿文献雷达
-        </p>
       </div>
 
       {/* 底部加载律动点 */}
