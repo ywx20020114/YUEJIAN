@@ -51,6 +51,7 @@ export default async function HomePage() {
       initialTags={initialTags}
       initialPapers={feedResult.items}
       initialTotal={feedResult.total}
+      initialRequestId={feedResult.requestId}
       initialUser={currentUser}
     />
   );

@@ -14,6 +14,18 @@ export type PaperSource =
   | "CURATED";
 export type PaperSourceType = "JOURNAL" | "PREPRINT";
 export type InteractionType = "LIKE" | "BOOKMARK" | "DISMISS";
+export type BehaviorEventType =
+  | "DETAIL_OPEN"
+  | "DETAIL_DWELL"
+  | "OPEN_ORIGIN"
+  | "OPEN_PDF"
+  | "COPY_CITATION"
+  | "LIKE"
+  | "BOOKMARK"
+  | "DISMISS"
+  | "SEARCH"
+  | "FEED_REFRESH"
+  | "FILTER_CHANGE";
 export type FeedSortMode = "recommended" | "latest" | "popular";
 export type TimeRangeFilter = "7d" | "30d" | "90d" | "1y" | "all";
 
@@ -110,6 +122,8 @@ export interface PaperFeedResult {
   page: number;
   pageSize: number;
   hasMore: boolean;
+  /** 本次推荐下发批次 ID，用于关联后续点击、停留与收藏反馈 */
+  requestId?: string;
 }
 
 /**

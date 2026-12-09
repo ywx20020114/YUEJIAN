@@ -1,4 +1,5 @@
 import type {
+  BehaviorEventType,
   FeedSortMode,
   InterestTagDTO,
   InteractionType,
@@ -8,6 +9,20 @@ import type {
   TimeRangeFilter,
   UserProfileDTO,
 } from "@/types/domain";
+
+/**
+ * 获取或生成匿名访客会话 ID（未登录浏览时也可留存阅读与点击链路）。
+ */
+export function getAnonSessionId(): string {
+  if (typeof window === "undefined") return "";
+  const key = "yuejian_anon_sid";
+  let existing = window.localStorage.getItem(key);
+  if (!existing) {
+    existing = `anon_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
+    window.localStorage.setItem(key, existing);
+  }
+  return existing;
+}
 
 /**
  * 前端强类型 REST API 客户端。
@@ -104,7 +119,7 @@ export const clientApi = {
   getPaperDetail: (id: string) =>
     requestJson<{ paper: PaperCardDTO; related: PaperCardDTO[] }>(`/api/papers/${id}`),
 
-  interactPaper: (id: string, type: InteractionType) =>
+  interactPaper: (id: string, type: InteractionType, requestId?: string) =>
     requestJson<{
       paperId: string;
       type: InteractionType;
@@ -113,6 +128,36 @@ export const clientApi = {
       bookmarkCount: number;
     }>(`/api/papers/${id}/interact`, {
       method: "POST",
-      body: JSON.stringify({ type }),
+      body: JSON.stringify({
+        type,
+        requestId,
+        sessionAnonId: getAnonSessionId(),
+      }),
     }),
+
+  trackEvent: (payload: {
+    eventType: BehaviorEventType;
+    paperId?: string;
+    requestId?: string;
+    durationMs?: number;
+    metadata?: Record<string, unknown>;
+  }) => {
+    if (typeof window === "undefined") return;
+    const body = JSON.stringify({
+      ...payload,
+      sessionAnonId: getAnonSessionId(),
+    });
+    if (navigator.sendBeacon) {
+      const blob = new Blob([body], { type: "application/json" });
+      if (navigator.sendBeacon("/api/events/track", blob)) {
+        return;
+      }
+    }
+    void fetch("/api/events/track", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => undefined);
+  },
 };

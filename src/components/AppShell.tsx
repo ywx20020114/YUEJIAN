@@ -39,6 +39,7 @@ interface AppShellProps {
   initialTags: Array<InterestTagDTO & { paperCount: number }>;
   initialPapers: PaperCardDTO[];
   initialTotal: number;
+  initialRequestId?: string;
   initialUser: UserProfileDTO | null;
 }
 
@@ -50,6 +51,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   initialTags,
   initialPapers,
   initialTotal,
+  initialRequestId,
   initialUser,
 }) => {
   const [user, setUser] = useState<UserProfileDTO | null>(initialUser);
@@ -81,6 +83,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [toast, setToast] = useState<string | null>(null);
 
   // 推荐流换一批与无限滚动状态（参考小红书/抖音推荐流机制）
+  const [feedRequestId, setFeedRequestId] = useState<string | undefined>(
+    initialRequestId
+  );
   const seenIdsRef = useRef<string[]>(initialPapers.map((p) => p.id));
   const refreshSeedRef = useRef<string>("");
   const touchStartYRef = useRef<number | null>(null);
@@ -146,6 +151,9 @@ export const AppShell: React.FC<AppShellProps> = ({
         setTotal(res.total);
         setPage(res.page);
         setHasMore(res.hasMore);
+        if (res.requestId) {
+          setFeedRequestId(res.requestId);
+        }
 
         // 记录已曝光文献 ID，供后续下拉刷新“换一批”优先推荐未读内容
         const mergedSeen = new Set([
@@ -226,7 +234,14 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearchQuery(searchInput.trim());
+    const q = searchInput.trim();
+    setSearchQuery(q);
+    if (q) {
+      clientApi.trackEvent({
+        eventType: "SEARCH",
+        metadata: { query: q },
+      });
+    }
   };
 
   const handleInteract = async (paperId: string, type: InteractionType) => {
@@ -237,7 +252,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     }
 
     try {
-      const res = await clientApi.interactPaper(paperId, type);
+      const res = await clientApi.interactPaper(paperId, type, feedRequestId);
 
       setPapers((prev) => {
         if (type === "DISMISS" && res.active) {
@@ -297,6 +312,11 @@ export const AppShell: React.FC<AppShellProps> = ({
 
     const nextSeed = String(Date.now());
     refreshSeedRef.current = nextSeed;
+    clientApi.trackEvent({
+      eventType: "FEED_REFRESH",
+      requestId: feedRequestId,
+      metadata: { channel: activeChannel, seenCount: seenIdsRef.current.length },
+    });
 
     const res = await fetchFeed({
       page: 1,
@@ -312,7 +332,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     if (res && res.items.length > 0) {
       showToast(`为你更新了 ${res.items.length} 篇推荐论文`);
     }
-  }, [refreshing, loadingFeed, papers, fetchFeed, showToast]);
+  }, [refreshing, loadingFeed, papers, feedRequestId, activeChannel, fetchFeed, showToast]);
 
   // 触屏下拉手势处理（参考小红书顶部下拉刷新交互）
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -885,6 +905,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* 弹窗与抽屉 */}
       <PaperDetailSheet
         paper={selectedPaper}
+        requestId={feedRequestId}
         onClose={() => setSelectedPaper(null)}
         onInteract={handleInteract}
         onSelectRelated={(rel) => setSelectedPaper(rel)}

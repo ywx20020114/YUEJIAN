@@ -18,6 +18,7 @@ import type { InteractionType, PaperCardDTO } from "@/types/domain";
 
 interface PaperDetailSheetProps {
   paper: PaperCardDTO | null;
+  requestId?: string;
   onClose: () => void;
   onInteract: (paperId: string, type: InteractionType) => void;
   onSelectRelated: (paper: PaperCardDTO) => void;
@@ -28,6 +29,7 @@ interface PaperDetailSheetProps {
  */
 export const PaperDetailSheet: React.FC<PaperDetailSheetProps> = ({
   paper,
+  requestId,
   onClose,
   onInteract,
   onSelectRelated,
@@ -35,20 +37,40 @@ export const PaperDetailSheet: React.FC<PaperDetailSheetProps> = ({
   const [related, setRelated] = useState<PaperCardDTO[]>([]);
   const [copiedBib, setCopiedBib] = useState(false);
 
+  const paperId = paper?.id;
+
   useEffect(() => {
-    if (!paper) return;
+    if (!paperId) return;
     let active = true;
+    const openedAt = Date.now();
     setRelated([]);
+
+    clientApi.trackEvent({
+      eventType: "DETAIL_OPEN",
+      paperId,
+      requestId,
+    });
+
     clientApi
-      .getPaperDetail(paper.id)
+      .getPaperDetail(paperId)
       .then((res) => {
         if (active) setRelated(res.related);
       })
       .catch(() => undefined);
+
     return () => {
       active = false;
+      const dwellMs = Date.now() - openedAt;
+      if (dwellMs >= 300) {
+        clientApi.trackEvent({
+          eventType: "DETAIL_DWELL",
+          paperId,
+          requestId,
+          durationMs: dwellMs,
+        });
+      }
     };
-  }, [paper]);
+  }, [paperId, requestId]);
 
   if (!paper) return null;
 
@@ -62,6 +84,11 @@ export const PaperDetailSheet: React.FC<PaperDetailSheetProps> = ({
     try {
       await navigator.clipboard.writeText(citationText);
       setCopiedBib(true);
+      clientApi.trackEvent({
+        eventType: "COPY_CITATION",
+        paperId: paper.id,
+        requestId,
+      });
       setTimeout(() => setCopiedBib(false), 2000);
     } catch {
       // 忽略剪贴板权限错误
@@ -176,6 +203,13 @@ export const PaperDetailSheet: React.FC<PaperDetailSheetProps> = ({
               href={paper.url}
               target="_blank"
               rel="noreferrer"
+              onClick={() =>
+                clientApi.trackEvent({
+                  eventType: "OPEN_ORIGIN",
+                  paperId: paper.id,
+                  requestId,
+                })
+              }
               className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-slate-800"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -186,6 +220,13 @@ export const PaperDetailSheet: React.FC<PaperDetailSheetProps> = ({
                 href={paper.pdfUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={() =>
+                  clientApi.trackEvent({
+                    eventType: "OPEN_PDF",
+                    paperId: paper.id,
+                    requestId,
+                  })
+                }
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
               >
                 <FileText className="h-3.5 w-3.5 text-brand-500" />

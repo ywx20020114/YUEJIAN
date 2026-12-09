@@ -8,6 +8,7 @@ import type { InternalPaperEntity, RankingContext } from "@/core/recommender/typ
 import { JournalTierEvaluator } from "@/core/recommender/venue-tier";
 import { safeJsonParseArray } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
+import { TelemetryService } from "@/services/telemetry.service";
 import type {
   PaperCardDTO,
   PaperFeedQuery,
@@ -218,6 +219,8 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
 
     // 4. 运行核心推荐流水线或确定性排序（最新 / 最热 / 收藏夹）
     let orderedDTOs: PaperCardDTO[];
+    let requestId: string | undefined;
+    const startIdx = (page - 1) * pageSize;
 
     if (sortMode === "recommended" && !query.onlyBookmarked) {
       const recalled = this.recallStage.recall(eligiblePapers, vectorsByPaperId, ctx);
@@ -225,6 +228,15 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
       const fineRanked = this.fineRanker.rank(coarsePruned, ctx);
       const mixed = this.mixer.mix(fineRanked, ctx, 0.78);
       orderedDTOs = mixed.map((m) => m.dto);
+
+      requestId = TelemetryService.generateRequestId();
+      TelemetryService.recordExposuresAsync({
+        requestId,
+        userId: query.userId,
+        page,
+        pageSize,
+        candidates: mixed.slice(startIdx, startIdx + pageSize),
+      });
     } else {
       const allAsRecalled = eligiblePapers.map((paper) => ({
         paper,
@@ -258,7 +270,6 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
     }
 
     const total = orderedDTOs.length;
-    const startIdx = (page - 1) * pageSize;
     const items = orderedDTOs.slice(startIdx, startIdx + pageSize);
 
     return {
@@ -267,6 +278,7 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
       page,
       pageSize,
       hasMore: startIdx + items.length < total,
+      requestId,
     };
   }
 

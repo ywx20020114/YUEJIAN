@@ -2,9 +2,12 @@ import { z } from "zod";
 import { AppError, errorResponse, okResponse } from "@/lib/api-response";
 import { prisma } from "@/lib/prisma";
 import { getSessionFromCookies } from "@/lib/security";
+import { TelemetryService } from "@/services/telemetry.service";
 
 const interactSchema = z.object({
   type: z.enum(["LIKE", "BOOKMARK", "DISMISS"]),
+  requestId: z.string().min(1).optional(),
+  sessionAnonId: z.string().max(64).optional(),
 });
 
 /**
@@ -23,7 +26,7 @@ export async function POST(
 
     const { id: paperId } = await context.params;
     const body = await req.json();
-    const { type } = interactSchema.parse(body);
+    const { type, requestId, sessionAnonId } = interactSchema.parse(body);
 
     const paper = await prisma.paper.findUnique({ where: { id: paperId } });
     if (!paper) {
@@ -69,6 +72,16 @@ export async function POST(
 
       return { active, likeCount, bookmarkCount };
     });
+
+    // 异步更新曝光样本与用户行为流水
+    void TelemetryService.trackBehavior({
+      userId: session.userId,
+      sessionAnonId,
+      paperId,
+      requestId,
+      eventType: type,
+      metadata: { active: result.active },
+    }).catch(() => undefined);
 
     return okResponse({
       paperId,

@@ -32,6 +32,8 @@ model User {
 
   interests           UserInterest[]
   interactions        UserInteraction[]
+  exposures           RecommendationExposure[]
+  behaviorLogs        UserBehaviorLog[]
 }
 
 /// 领域兴趣标签表（支持多学科扩展，首期聚焦有机半导体）
@@ -94,6 +96,8 @@ model Paper {
 
   tags           PaperTag[]
   interactions   UserInteraction[]
+  exposures      RecommendationExposure[]
+  behaviorLogs   UserBehaviorLog[]
 
   @@index([publishedAt])
   @@index([sourceType, publishedAt])
@@ -143,4 +147,50 @@ model SyncLog {
   createdAt     DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// 推荐曝光与反馈样本表（用于后续 LTR / 双塔模型训练的正负样本沉淀）
+model RecommendationExposure {
+  id           String   @id @default(cuid())
+  requestId    String
+  userId       String?
+  paperId      String
+  position     Int
+  recallPaths  String   @default("")
+  fineScore    Float    @default(0)
+  featuresJson String   @default("{}")
+  clicked      Boolean  @default(false)
+  dwellMs      Int      @default(0)
+  openedSource Boolean  @default(false)
+  liked        Boolean  @default(false)
+  bookmarked   Boolean  @default(false)
+  dismissed    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  paper        Paper    @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, paperId])
+  @@index([userId, createdAt])
+  @@index([paperId, createdAt])
+}
+
+/// 用户行为明细流水表（留存搜索、刷新、阅读时长、引文复制与原文跳转事件）
+model UserBehaviorLog {
+  id           String   @id @default(cuid())
+  userId       String?
+  sessionAnonId String?
+  paperId      String?
+  requestId    String?
+  eventType    String   // DETAIL_OPEN | DETAIL_DWELL | OPEN_ORIGIN | OPEN_PDF | COPY_CITATION | LIKE | BOOKMARK | DISMISS | SEARCH | FEED_REFRESH | FILTER_CHANGE
+  durationMs   Int      @default(0)
+  metadataJson String   @default("{}")
+  createdAt    DateTime @default(now())
+
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  paper        Paper?   @relation(fields: [paperId], references: [id], onDelete: SetNull)
+
+  @@index([eventType, createdAt])
+  @@index([userId, createdAt])
 }

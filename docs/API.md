@@ -44,7 +44,14 @@
   - Body: `{ type: "LIKE" | "BOOKMARK" | "DISMISS" }`
   - 幂等切换操作状态并实时回算统计数。
 
-## 4. 文献数据同步
+## 4. 行为埋点与分析统计
+- **`POST /api/events/track`**
+  - Body: `{ eventType, paperId?, requestId?, sessionAnonId?, durationMs?, metadata? }`
+  - 支持 `DETAIL_OPEN`、`DETAIL_DWELL`、`OPEN_ORIGIN`、`OPEN_PDF`、`COPY_CITATION`、`SEARCH`、`FEED_REFRESH` 等行为上报，并反哺 `RecommendationExposure` 正负样本标记。
+- **`GET /api/analytics/summary`**（需登录或携带 `x-sync-token`）
+  - 返回曝光样本总数、点击数、CTR、收藏转化率与平均详情页阅读时长。
+
+## 5. 文献数据同步
 - **`POST /api/papers/sync`**
   - 鉴权：携带环境变量对应的请求头 `x-sync-token`，或已登录测试用户。
   - Body: `{ perTagLimit?: number, tagSlugs?: string[] }`
