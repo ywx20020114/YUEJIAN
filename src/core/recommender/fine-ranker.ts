@@ -114,7 +114,7 @@ export class FineRankerStage {
         primaryTagShortName: paper.tags[0]?.tag.shortName,
       });
 
-      const dto = this.toDTO(paper, ctx);
+      const dto = this.toDTO(paper, ctx, venueInfo.tier);
       dto.recommendationScore = fineScore;
       dto.recommendationReason = reason;
 
@@ -177,7 +177,8 @@ export class FineRankerStage {
 
   private toDTO(
     paper: RecalledCandidate["paper"],
-    ctx: RankingContext
+    ctx: RankingContext,
+    venueTier: "S" | "A" | "B" | "C" | "PREPRINT"
   ): PaperCardDTO {
     return {
       id: paper.id,
@@ -199,6 +200,7 @@ export class FineRankerStage {
       citationCount: paper.citationCount,
       likeCount: paper.likeCount,
       bookmarkCount: paper.bookmarkCount,
+      venueTier,
       tags: paper.tags.map((pt) => ({
         id: pt.tag.id,
         slug: pt.tag.slug,

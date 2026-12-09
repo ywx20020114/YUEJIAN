@@ -12,6 +12,7 @@ import { PubmedLiteratureProvider } from "@/core/providers/pubmed-provider";
 import { SemanticScholarLiteratureProvider } from "@/core/providers/semantic-scholar-provider";
 import { AdaptivePaperSummarizer } from "@/core/summarizers/card-summarizer";
 import { ORGANIC_SEMICONDUCTOR_TAXONOMY } from "@/core/taxonomy/organic-semiconductors";
+import { TitleTranslatorService } from "@/core/translators/title-translator";
 import { safeJsonParseArray } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 import type { RawExternalPaper, TagKeywordRule } from "@/types/domain";
@@ -308,5 +309,46 @@ export class IngestionService {
     }
 
     return true;
+  }
+
+  /**
+   * 存量文献中文标题回填：将尚未翻译为中文、或仍带旧版【标签】前缀/省略号的标题批量中文化。
+   */
+  public async backfillChineseTitles(limit = 120): Promise<{
+    scanned: number;
+    updated: number;
+  }> {
+    const candidates = await prisma.paper.findMany({
+      orderBy: { publishedAt: "desc" },
+      take: limit,
+      select: {
+        id: true,
+        title: true,
+        cardHeadline: true,
+      },
+    });
+
+    let updated = 0;
+    for (const p of candidates) {
+      const hasLegacyPrefix = p.cardHeadline.startsWith("【");
+      const missingChinese = !TitleTranslatorService.hasChinese(p.cardHeadline);
+      const isTruncated = p.cardHeadline.endsWith("...");
+
+      if (!hasLegacyPrefix && !missingChinese && !isTruncated) {
+        continue;
+      }
+
+      const translated = await TitleTranslatorService.translateTitleToChinese(p.title);
+      if (translated && TitleTranslatorService.hasChinese(translated)) {
+        await prisma.paper.update({
+          where: { id: p.id },
+          data: { cardHeadline: translated },
+        });
+        updated += 1;
+        await new Promise((resolve) => setTimeout(resolve, 120));
+      }
+    }
+
+    return { scanned: candidates.length, updated };
   }
 }

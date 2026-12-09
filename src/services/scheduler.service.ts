@@ -17,17 +17,20 @@ const SYNC_COOLDOWN_MS = 6 * 60 * 60 * 1000; // 6 小时自动同步周期
 
 const globalForScheduler = globalThis as unknown as {
   __yuejianSyncPromise?: Promise<void> | null;
+  __yuejianBackfillPromise?: Promise<void> | null;
   __yuejianSchedulerStarted?: boolean;
 };
 
 export class BackgroundSyncScheduler {
   /**
    * 异步检查是否需要后台同步；若超过冷却时间则静默启动后台抓取，立即返回不阻塞调用方。
+   * 同时自动检查存量文献是否需要补全完整中文标题。
    */
   public static triggerIfStale(cooldownMs = SYNC_COOLDOWN_MS): void {
     // 首次请求到达时自动挂载后台周期巡检定时器（跳过测试环境）
     if (process.env.NODE_ENV !== "test") {
       BackgroundSyncScheduler.startPeriodicLoop();
+      BackgroundSyncScheduler.triggerTitleBackfillIfNeeded();
     }
 
     if (globalForScheduler.__yuejianSyncPromise) {
@@ -38,6 +41,21 @@ export class BackgroundSyncScheduler {
     void BackgroundSyncScheduler.runCheckAndSync(cooldownMs).catch((err) => {
       console.warn("[BackgroundSync] 后台巡检异常:", err);
     });
+  }
+
+  private static triggerTitleBackfillIfNeeded(): void {
+    if (globalForScheduler.__yuejianBackfillPromise) return;
+
+    globalForScheduler.__yuejianBackfillPromise = (async () => {
+      try {
+        const ingestion = new IngestionService();
+        await ingestion.backfillChineseTitles(150);
+      } catch (err) {
+        console.warn("[BackgroundSync] 中文标题回填异常:", err);
+      } finally {
+        globalForScheduler.__yuejianBackfillPromise = null;
+      }
+    })();
   }
 
   /**

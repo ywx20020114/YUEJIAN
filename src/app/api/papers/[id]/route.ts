@@ -1,3 +1,4 @@
+import { JournalTierEvaluator } from "@/core/recommender/venue-tier";
 import { AppError, errorResponse, okResponse } from "@/lib/api-response";
 import { safeJsonParseArray } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
@@ -61,6 +62,7 @@ export async function GET(
         citationCount: paper.citationCount,
         likeCount: paper.likeCount,
         bookmarkCount: paper.bookmarkCount,
+        venueTier: JournalTierEvaluator.evaluate(paper.journal, paper.sourceType).tier,
         tags: paper.tags.map((pt) => ({
           id: pt.tag.id,
           slug: pt.tag.slug,

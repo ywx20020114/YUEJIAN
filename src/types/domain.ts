@@ -88,6 +88,7 @@ export interface PaperCardDTO {
   citationCount: number;
   likeCount: number;
   bookmarkCount: number;
+  venueTier?: "S" | "A" | "B" | "C" | "PREPRINT";
   tags: PaperTagBadgeDTO[];
   /** 推荐引擎计算出的综合得分（0~100），仅在推荐流中展示参考 */
   recommendationScore?: number;

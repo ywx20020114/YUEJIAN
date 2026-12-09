@@ -412,6 +412,7 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
       citationCount: paper.citationCount,
       likeCount: paper.likeCount,
       bookmarkCount: paper.bookmarkCount,
+      venueTier: JournalTierEvaluator.evaluate(paper.journal, paper.sourceType).tier,
       tags: paper.tags.map((pt) => ({
         id: pt.tag.id,
         slug: pt.tag.slug,

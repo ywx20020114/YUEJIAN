@@ -1,14 +1,14 @@
 import type { IPaperSummarizer, PaperSummaryOutput } from "@/core/interfaces";
+import { TitleTranslatorService } from "@/core/translators/title-translator";
 import { appConfig } from "@/lib/config";
 import type { RawExternalPaper } from "@/types/domain";
 
 /**
- * 自适应文献卡片速读生成器。
+ * 自适应文献卡片速读与标题中文化生成器。
  *
- * - 当配置了 LLM_API_KEY + LLM_API_BASE_URL 时，自动调用兼容 OpenAI 格式的大模型接口，
- *   生成小红书风格的精炼中文卡片标题与 3 条结构化实验/机理要点；
- * - 零成本默认模式（未配置 LLM）下，使用面向有机半导体文献的启发式摘要提取器，
- *   自动提炼性能指标句子（如 PCE、迁移率、EQE、ZT、gm 等）并生成高可读卡片内容。
+ * - 当配置了 LLM_API_KEY + LLM_API_BASE_URL 时，调用大模型输出完整中文标题、一句话结论与 3 条要点；
+ * - 零成本默认模式下，通过国内直连的 TitleTranslatorService（有道/备选源）将完整题目翻译为中文
+ *   （保留完整题目不截断、不加冗余标签前缀），并启发式提炼关键定量指标句作为详情页要点。
  */
 export class AdaptivePaperSummarizer implements IPaperSummarizer {
   private readonly tagLabelMap: Record<string, string> = {
@@ -31,7 +31,7 @@ export class AdaptivePaperSummarizer implements IPaperSummarizer {
         const llmResult = await this.summarizeWithLLM(paper, matchedTags);
         if (llmResult) return llmResult;
       } catch (err) {
-        console.warn("[Summarizer] LLM 调用失败，自动降级为启发式速读生成:", err);
+        console.warn("[Summarizer] LLM 调用失败，自动降级为翻译+启发式速读生成:", err);
       }
     }
     return this.summarizeHeuristically(paper, matchedTags);
@@ -43,11 +43,11 @@ export class AdaptivePaperSummarizer implements IPaperSummarizer {
   ): Promise<PaperSummaryOutput | null> {
     const endpoint = `${appConfig.llm.baseUrl.replace(/\/$/, "")}/chat/completions`;
     const prompt = [
-      "请作为有机半导体领域的资深科研助手，将以下英文论文信息提炼为适合移动端卡片阅读的中文速读卡片。",
+      "请作为有机半导体领域的资深科研助手，将以下英文论文信息提炼为中文科研卡片数据。",
       "严格输出 JSON，包含字段：",
-      '1. "cardHeadline": 不超过 26 个汉字的精炼亮点标题，直击核心材料/性能突破；',
-      '2. "oneLineSummary": 不超过 60 个汉字的一句话核心结论；',
-      '3. "highlights": 包含 3 条简明要点的字符串数组（每条不超过 45 字，分别涵盖材料/方法、关键指标、机理意义）。',
+      '1. "cardHeadline": 完整、准确翻译后的中文论文标题（保留专业缩写如 OFET/OPV/OLED/OECT/TADF/Y6/PM6，不要截断，不要加前缀）；',
+      '2. "oneLineSummary": 不超过 80 个汉字的一句话核心结论；',
+      '3. "highlights": 包含 3 条简明中文要点的字符串数组（涵盖材料/方法、关键指标、机理意义）。',
       `标签领域: ${matchedTags.join(", ")}`,
       `英文标题: ${paper.title}`,
       `英文摘要: ${paper.abstract.slice(0, 1500)}`,
@@ -62,7 +62,7 @@ export class AdaptivePaperSummarizer implements IPaperSummarizer {
       body: JSON.stringify({
         model: appConfig.llm.model,
         messages: [{ role: "user", content: prompt }],
-        temperature: 0.3,
+        temperature: 0.25,
         response_format: { type: "json_object" },
       }),
       signal: AbortSignal.timeout(15000),
@@ -80,23 +80,25 @@ export class AdaptivePaperSummarizer implements IPaperSummarizer {
       Array.isArray(parsed.highlights)
     ) {
       return {
-        cardHeadline: parsed.cardHeadline.slice(0, 48),
-        oneLineSummary: parsed.oneLineSummary.slice(0, 120),
+        cardHeadline: parsed.cardHeadline.trim(),
+        oneLineSummary: parsed.oneLineSummary.slice(0, 160),
         highlights: parsed.highlights.slice(0, 3).map(String),
       };
     }
     return null;
   }
 
-  private summarizeHeuristically(
+  private async summarizeHeuristically(
     paper: RawExternalPaper,
     matchedTags: string[]
-  ): PaperSummaryOutput {
+  ): Promise<PaperSummaryOutput> {
     const primarySlug = matchedTags[0] || "osc-synthesis";
     const primaryLabel = this.tagLabelMap[primarySlug] || "有机半导体";
     const cleanTitle = paper.title.replace(/\s+/g, " ").trim();
 
-    // 按句拆分摘要，优先挑选包含关键定量指标或结论词的句子
+    // 完整翻译题目为中文（不截断、不加【标签】前缀）
+    const translatedTitle = await TitleTranslatorService.translateTitleToChinese(cleanTitle);
+
     const sentences = paper.abstract
       .replace(/\s+/g, " ")
       .split(/(?<=[.!?])\s+/)
@@ -117,15 +119,7 @@ export class AdaptivePaperSummarizer implements IPaperSummarizer {
     });
 
     scoredSentences.sort((a, b) => b.weight - a.weight);
-
     const topSentences = scoredSentences.slice(0, 3).map((s) => s.sentence);
-    const metricMatch = paper.abstract.match(
-      /(\d+(?:\.\d+)?\s*(?:%|cm²\s*V⁻¹\s*s⁻¹|cm2\/Vs|cm\^2\/Vs|S\/cm|cd\/A|mS))/i
-    );
-
-    const cardHeadline = metricMatch
-      ? `【${primaryLabel}】关键指标达 ${metricMatch[1]}：${cleanTitle.slice(0, 56)}${cleanTitle.length > 56 ? "..." : ""}`
-      : `【${primaryLabel}】${cleanTitle.slice(0, 68)}${cleanTitle.length > 68 ? "..." : ""}`;
 
     const oneLineSummary =
       topSentences[0] ||
@@ -140,7 +134,7 @@ export class AdaptivePaperSummarizer implements IPaperSummarizer {
           ];
 
     return {
-      cardHeadline,
+      cardHeadline: translatedTitle || cleanTitle,
       oneLineSummary:
         oneLineSummary.length > 180
           ? `${oneLineSummary.slice(0, 177)}...`

@@ -29,7 +29,7 @@ const CURATED_STARTER_PAPERS: CuratedSeedPaper[] = [
     sourceType: "JOURNAL",
     title:
       "Asymmetric Non-Fullerene Acceptors with Alkylsilyl Side Chains Enable Over 19.5% Efficiency in Binary Organic Solar Cells",
-    cardHeadline: "【OPV 光伏】非对称烷基硅侧链受体助力二元有机太阳能电池效率突破 19.5%",
+    cardHeadline: "含不对称烷基硅侧链的非富勒烯受体实现超 19.5% 效率的二元有机太阳能电池",
     oneLineSummary:
       "通过在 Y 系列非富勒烯受体引入不对称烷基硅侧链，抑制过度聚集并优化共混膜垂直相分离，实现低能量损失与高填充因子。",
     highlights: [
@@ -57,7 +57,7 @@ const CURATED_STARTER_PAPERS: CuratedSeedPaper[] = [
     sourceType: "JOURNAL",
     title:
       "Multi-Resonance TADF Emitters with Suppressing Aggregation-Caused Quenching for Narrowband Deep-Blue OLEDs",
-    cardHeadline: "【OLED 发光】刚性硼氮多重共振 MR-TADF 分子实现窄谱带深蓝光，EQE 超 31%",
+    cardHeadline: "抑制聚集诱导淬灭的刚性硼氮多重共振 MR-TADF 分子用于窄谱带深蓝光 OLED",
     oneLineSummary:
       "借助位阻基团屏蔽硼氮杂环平面相互作用，在保持 18 nm 超窄半峰宽的同时显著抑制高掺杂浓度下的滚降。",
     highlights: [
@@ -84,7 +84,7 @@ const CURATED_STARTER_PAPERS: CuratedSeedPaper[] = [
     sourceType: "PREPRINT",
     title:
       "Reducing Contact Resistance in Solution-Sheared Organic Field-Effect Transistors via Self-Assembled Dipole Monolayers",
-    cardHeadline: "【OFET 晶体管】自组装偶极单分子层修饰电极，把溶液刮涂晶体管接触电阻降低一个量级",
+    cardHeadline: "通过自组装偶极单分子层降低溶液刮涂有机场效应晶体管（OFET）的接触电阻",
     oneLineSummary:
       "利用氟代膦酸偶极 SAM 精确对齐金电极功函数与并苯类半导体 HOMO 能级，突破短沟道 OFET 频率瓶颈。",
     highlights: [
@@ -111,7 +111,7 @@ const CURATED_STARTER_PAPERS: CuratedSeedPaper[] = [
     sourceType: "JOURNAL",
     title:
       "Glycolated n-Type Conjugated Polymers with Balanced Ion Uptake and Electronic Mobility for Complementary OECTs",
-    cardHeadline: "【OECT 生物电子】乙二醇侧链调控 n 型共轭聚合物离子-电子耦合传输，跨导倍增",
+    cardHeadline: "兼具平衡离子摄取与电子迁移率的乙二醇化 n 型共轭聚合物用于互补型 OECT 器件",
     oneLineSummary:
       "平衡亲水乙二醇侧链比例以抑制水合过度溶胀，解决 n 型 OECT 在生理盐水中电导率衰减与响应滞后难题。",
     highlights: [
@@ -138,7 +138,7 @@ const CURATED_STARTER_PAPERS: CuratedSeedPaper[] = [
     sourceType: "JOURNAL",
     title:
       "Sequential Molecular Doping in Planar Conjugated Polymers Breaks the Trade-off Between Electrical Conductivity and Seebeck Coefficient",
-    cardHeadline: "【有机热电】分步分子掺杂打破电导率与 Seebeck 系数互斥魔咒，功率因子创新高",
+    cardHeadline: "平面共轭聚合物中的分步分子掺杂打破电导率与 Seebeck 系数的权衡限制",
     oneLineSummary:
       "通过晶区保留-无定形区精准掺杂策略，在极高载流子浓度下保持高迁移率与能量过滤效应。",
     highlights: [
@@ -165,7 +165,7 @@ const CURATED_STARTER_PAPERS: CuratedSeedPaper[] = [
     sourceType: "JOURNAL",
     title:
       "Intrinsically Stretchable Organic Semiconductor Nanofibril Networks for Imperceptible Skin-Like Electronics",
-    cardHeadline: "【柔性印刷】本征可拉伸纳米纤维网络：100% 应变下迁移率不降反升，适配电子皮肤",
+    cardHeadline: "用于无感类皮肤电子器件的本征可拉伸有机半导体纳米纤维网络",
     oneLineSummary:
       "将共轭聚合物纳米限域在热塑性弹性体中形成贯穿纤维网络，兼具优异机械韧性与大面积喷墨打印适性。",
     highlights: [
@@ -250,7 +250,9 @@ async function main() {
     const publishedAt = new Date(Date.now() - item.daysAgo * 24 * 60 * 60 * 1000);
     const paper = await prisma.paper.upsert({
       where: { externalId: item.externalId },
-      update: {},
+      update: {
+        cardHeadline: item.cardHeadline,
+      },
       create: {
         externalId: item.externalId,
         source: "CURATED",

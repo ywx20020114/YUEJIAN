@@ -391,14 +391,34 @@ export const AppShell: React.FC<AppShellProps> = ({
     showToast("已退出登录");
   };
 
-  // 将瀑布流卡片均衡分配到左/右两列，避免点赞更新时重排跳动
+  // 按卡片视觉高度权重（期刊分级 + 标题长度）动态分配左右两列，保证大小卡片混排时瀑布流均衡
   const [leftColumn, rightColumn] = useMemo(() => {
     const left: PaperCardDTO[] = [];
     const right: PaperCardDTO[] = [];
-    papers.forEach((p, idx) => {
-      if (idx % 2 === 0) left.push(p);
-      else right.push(p);
-    });
+    let leftWeight = 0;
+    let rightWeight = 0;
+
+    const tierWeight: Record<string, number> = {
+      S: 196,
+      A: 158,
+      B: 126,
+      C: 94,
+      PREPRINT: 94,
+    };
+
+    for (const p of papers) {
+      const estimatedHeight =
+        (tierWeight[p.venueTier || "C"] ?? 100) +
+        Math.ceil((p.cardHeadline?.length || 20) / 14) * 20;
+
+      if (leftWeight <= rightWeight) {
+        left.push(p);
+        leftWeight += estimatedHeight;
+      } else {
+        right.push(p);
+        rightWeight += estimatedHeight;
+      }
+    }
     return [left, right];
   }, [papers]);
 
