@@ -1,8 +1,10 @@
-import crypto from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { appConfig } from "@/lib/config";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import type { UserRole } from "@/types/domain";
+
+export { hashPassword, verifyPassword };
 
 /**
  * 安全与身份鉴权工具模块。
@@ -11,52 +13,10 @@ import type { UserRole } from "@/types/domain";
  * - 会话令牌采用 HS256 签名 JWT，存入 HttpOnly + SameSite=Lax Cookie，无外部鉴权服务依赖。
  */
 
-const SCRYPT_KEYLEN = 64;
-
 export interface SessionPayload {
   userId: string;
   email: string;
   role: UserRole;
-}
-
-/**
- * 对明文密码进行不可逆加盐哈希。
- * 存储格式：`scrypt$<hex_salt>$<hex_derived_key>`
- */
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derivedKey = await new Promise<Buffer>((resolve, reject) => {
-    crypto.scrypt(password, salt, SCRYPT_KEYLEN, (err, key) => {
-      if (err) reject(err);
-      else resolve(key);
-    });
-  });
-  return `scrypt$${salt}$${derivedKey.toString("hex")}`;
-}
-
-/**
- * 校验明文密码与已存储哈希是否匹配。
- */
-export async function verifyPassword(
-  password: string,
-  storedHash: string
-): Promise<boolean> {
-  const parts = storedHash.split("$");
-  if (parts.length !== 3 || parts[0] !== "scrypt") {
-    return false;
-  }
-  const [, salt, keyHex] = parts;
-  const expectedKey = Buffer.from(keyHex, "hex");
-  const derivedKey = await new Promise<Buffer>((resolve, reject) => {
-    crypto.scrypt(password, salt, SCRYPT_KEYLEN, (err, key) => {
-      if (err) reject(err);
-      else resolve(key);
-    });
-  });
-  if (derivedKey.length !== expectedKey.length) {
-    return false;
-  }
-  return crypto.timingSafeEqual(derivedKey, expectedKey);
 }
 
 function getSecretKey(): Uint8Array {

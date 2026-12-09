@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { ORGANIC_SEMICONDUCTOR_TAXONOMY } from "../src/core/taxonomy/organic-semiconductors";
-import { hashPassword } from "../src/lib/security";
+import { hashPassword } from "../src/lib/password";
 
 const prisma = new PrismaClient();
 

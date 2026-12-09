@@ -1,11 +1,12 @@
 # ==============================================================================
 # 阅见 (YueJian) 生产级多阶段 Docker 镜像构建文件
-# 支持 Sealos / Zeabur / 阿里云 / 腾讯云轻量服务器一键容器部署
+# 采用 node:20-bookworm-slim (glibc)，确保 Prisma / esbuild / Next.js SWC 原生兼容
 # 启动时自动完成 PostgreSQL 建表 (prisma db push) 与初始数据幂等初始化
 # ==============================================================================
 
-FROM node:20-alpine AS base
+FROM node:20-bookworm-slim AS base
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 FROM base AS deps
 ARG NPM_REGISTRY=https://registry.npmjs.org
@@ -30,7 +31,7 @@ ARG NPM_REGISTRY=https://registry.npmjs.org
 ENV NODE_ENV=production
 ENV PORT=3000
 
-RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
+RUN groupadd --system --gid 1001 nodejs && useradd --system --uid 1001 --gid nodejs nextjs
 
 # 安装轻量 prisma CLI 以便容器启动时无感执行 prisma db push
 RUN npm config set registry "$NPM_REGISTRY" && npm install -g prisma@6.2.1 && npm cache clean --force
