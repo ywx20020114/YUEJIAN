@@ -61,8 +61,19 @@ export const clientApi = {
       body: JSON.stringify(payload),
     }),
 
+  sendRegisterCode: (email: string) =>
+    requestJson<{
+      cooldownSeconds: number;
+      expiresInMinutes: number;
+      devModeCode?: string;
+    }>("/api/auth/send-code", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
   register: (payload: {
     email: string;
+    code: string;
     password: string;
     displayName: string;
     affiliation?: string;

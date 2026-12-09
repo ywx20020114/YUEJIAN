@@ -11,9 +11,12 @@
   - 返回数据库连通性、`paperCount`、`tagCount`、最近一次同步时间与状态。
 
 ## 2. 用户认证与兴趣画像
+- **`POST /api/auth/send-code`**
+  - Body: `{ email }`
+  - 向注册邮箱发送 6 位数字验证码（60 秒冷却、10 分钟有效、最多 5 次错误锁死）；本地未配 SMTP 时仅在非生产环境打印至控制台并返回测试提示。
 - **`POST /api/auth/register`**
-  - Body: `{ email, password, displayName, affiliation? }`
-  - 成功后下发 `HttpOnly` 会话 Cookie (`yuejian_session`)。
+  - Body: `{ email, code, password, displayName, affiliation? }`
+  - 核验 6 位邮箱验证码后创建账号，并自动识别学术域名（`.edu.cn` / `.ac.cn` 等），成功后下发 `HttpOnly` 会话 Cookie (`yuejian_session`)。
 - **`POST /api/auth/login`**
   - Body: `{ email, password }`
 - **`POST /api/auth/logout`**

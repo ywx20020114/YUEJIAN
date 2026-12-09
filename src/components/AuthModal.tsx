@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Loader2, Sparkles, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Loader2, MailCheck, Sparkles, X } from "lucide-react";
 import { clientApi } from "@/lib/client-api";
 import type { UserProfileDTO } from "@/types/domain";
 
@@ -12,7 +12,8 @@ interface AuthModalProps {
 }
 
 /**
- * 极简注册/登录弹窗，内置“一键体验科研测试账号”以便内测人员快速上手。
+ * 极简注册/登录弹窗，注册支持 6 位邮箱验证码核验与 60 秒重发倒计时，
+ * 并内置“一键体验科研测试账号”以便内测人员快速上手。
  */
 export const AuthModal: React.FC<AuthModalProps> = ({
   open,
@@ -21,13 +22,49 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 }) => {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [affiliation, setAffiliation] = useState("");
   const [loading, setLoading] = useState(false);
+  const [sendingCode, setSendingCode] = useState(false);
+  const [countdown, setCountdown] = useState(0);
+  const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
+
   if (!open) return null;
+
+  const handleSendCode = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      setError("请先输入有效的邮箱地址");
+      return;
+    }
+
+    setSendingCode(true);
+    setError(null);
+    setInfoMsg(null);
+    try {
+      const res = await clientApi.sendRegisterCode(trimmedEmail);
+      setCountdown(res.cooldownSeconds || 60);
+      if (res.devModeCode) {
+        setCode(res.devModeCode);
+        setInfoMsg(`本地开发模式（未配 SMTP）：已自动填入验证码 ${res.devModeCode}`);
+      } else {
+        setInfoMsg(`验证码已发送至 ${trimmedEmail}，${res.expiresInMinutes} 分钟内有效`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "验证码发送失败");
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,6 +77,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       } else {
         const res = await clientApi.register({
           email,
+          code,
           password,
           displayName,
           affiliation,
@@ -78,7 +116,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl"
+        className="max-h-[92vh] w-full max-w-sm overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
       >
         <div className="mb-4 flex items-center justify-between">
           <div>
@@ -105,6 +143,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             onClick={() => {
               setMode("login");
               setError(null);
+              setInfoMsg(null);
             }}
             className={`rounded-xl py-1.5 text-xs font-semibold transition ${
               mode === "login" ? "bg-white text-slate-900 shadow-sm" : "text-slate-500"
@@ -117,6 +156,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             onClick={() => {
               setMode("register");
               setError(null);
+              setInfoMsg(null);
             }}
             className={`rounded-xl py-1.5 text-xs font-semibold transition ${
               mode === "register"
@@ -173,6 +213,41 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             />
           </div>
 
+          {mode === "register" && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">
+                邮箱验证码 *
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  pattern="\d{6}"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="6 位数字验证码"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tracking-widest outline-none focus:border-brand-500"
+                />
+                <button
+                  type="button"
+                  disabled={sendingCode || countdown > 0}
+                  onClick={handleSendCode}
+                  className="shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {sendingCode ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : countdown > 0 ? (
+                    `${countdown}s 后重发`
+                  ) : (
+                    "获取验证码"
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">
               密码 *
@@ -188,6 +263,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             />
           </div>
 
+          {infoMsg && (
+            <p className="flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+              <MailCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>{infoMsg}</span>
+            </p>
+          )}
+
           {error && (
             <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs text-rose-600">
               {error}
@@ -200,7 +282,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:opacity-60"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-            {mode === "login" ? "登录" : "注册并选择兴趣标签"}
+            {mode === "login" ? "登录" : "验证邮箱并注册"}
           </button>
         </form>
 

@@ -1,15 +1,17 @@
 import { AppError } from "@/lib/api-response";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, signSessionToken, verifyPassword } from "@/lib/security";
+import { EmailVerificationService } from "@/services/email-verification.service";
 import type { UserProfileDTO, UserRole } from "@/types/domain";
 
 /**
  * 用户与兴趣画像服务。
- * 负责注册、登录、会话签发以及兴趣标签的读取与更新。
+ * 负责注册（含邮箱验证码核验）、登录、会话签发以及兴趣标签的读取与更新。
  */
 export class UserService {
   public async register(input: {
     email: string;
+    code: string;
     password: string;
     displayName: string;
     affiliation?: string;
@@ -23,6 +25,9 @@ export class UserService {
       throw new AppError("该邮箱已注册，请直接登录", 409, "EMAIL_EXISTS");
     }
 
+    const otpService = new EmailVerificationService();
+    await otpService.verifyAndConsumeCode(emailNormalized, input.code, "REGISTER");
+
     const passwordHash = await hashPassword(input.password);
     const user = await prisma.user.create({
       data: {
@@ -31,6 +36,8 @@ export class UserService {
         displayName: input.displayName.trim(),
         affiliation: input.affiliation?.trim() || "",
         role: "RESEARCHER",
+        emailVerified: true,
+        isAcademicEmail: EmailVerificationService.isAcademicDomain(emailNormalized),
         onboardingCompleted: false,
       },
     });
