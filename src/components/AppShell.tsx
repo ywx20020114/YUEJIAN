@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowDown,
   Bookmark,
-  Compass,
   Flame,
   Loader2,
   LogOut,
@@ -34,7 +33,7 @@ import type {
   UserProfileDTO,
 } from "@/types/domain";
 
-type NavTab = "feed" | "explore" | "saved" | "profile";
+type NavTab = "feed" | "saved" | "profile";
 
 interface AppShellProps {
   initialTags: Array<InterestTagDTO & { paperCount: number }>;
@@ -317,7 +316,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   // 触屏下拉手势处理（参考小红书顶部下拉刷新交互）
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (activeTab !== "feed" && activeTab !== "explore") return;
+    if (activeTab !== "feed") return;
     if (window.scrollY <= 2 && e.touches.length === 1) {
       touchStartYRef.current = e.touches[0].clientY;
     } else {
@@ -480,8 +479,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           </button>
         </div>
 
-        {/* 兴趣标签横向频道栏（仅在发现/文献库模式显示） */}
-        {(activeTab === "feed" || activeTab === "explore") && (
+        {/* 兴趣标签横向频道栏（仅在发现页显示） */}
+        {activeTab === "feed" && (
           <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-3.5 pb-2.5 pt-0.5">
             <button
               type="button"
@@ -552,8 +551,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* 主体内容区 */}
       <main className="flex-1 px-3 pt-3">
         {/* 手机端下拉刷新弹性指示条 */}
-        {(pullDistance > 8 || refreshing) &&
-          (activeTab === "feed" || activeTab === "explore") && (
+        {(pullDistance > 8 || refreshing) && activeTab === "feed" && (
             <div
               style={{ height: refreshing ? 44 : Math.max(28, pullDistance) }}
               className="mb-2 flex items-center justify-center gap-1.5 overflow-hidden text-xs font-medium text-slate-500 transition-all duration-150"
@@ -604,7 +602,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             {/* 极简推荐流状态与快捷“换一批”交互栏 */}
             {activeTab === "feed" && (
               <div className="mb-2.5 flex items-center justify-between px-1 text-[11px] text-slate-400">
-                <span>每天，阅见值得跟的论文</span>
+                <span>
+                  {activeFilterCount > 0 || searchQuery
+                    ? `筛选命中 ${total} 篇 · 每天，阅见值得跟的论文`
+                    : "每天，阅见值得跟的论文"}
+                </span>
                 <button
                   type="button"
                   disabled={refreshing}
@@ -615,25 +617,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                     className={`h-3 w-3 ${refreshing ? "animate-spin text-brand-500" : ""}`}
                   />
                   <span>换一批</span>
-                </button>
-              </div>
-            )}
-
-            {/* 文献库快捷统计栏 */}
-            {activeTab === "explore" && (
-              <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-2.5 shadow-card">
-                <div className="flex items-center gap-2 text-xs text-slate-600">
-                  <Compass className="h-4 w-4 text-brand-500" />
-                  <span>
-                    当前命中 <strong className="text-slate-900">{total}</strong> 篇有机半导体文献
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setFilterOpen(true)}
-                  className="text-xs font-semibold text-brand-500"
-                >
-                  多维筛选
                 </button>
               </div>
             )}
@@ -864,12 +847,11 @@ export const AppShell: React.FC<AppShellProps> = ({
         )}
       </main>
 
-      {/* 底部 App 导航栏 */}
+      {/* 底部 App 导航栏（精简 3 Tab：发现 / 收藏夹 / 我的） */}
       <nav className="pb-safe fixed bottom-0 left-0 right-0 z-30 mx-auto max-w-3xl border-t border-slate-100 bg-white/95 shadow-nav backdrop-blur-md">
-        <div className="grid grid-cols-4 px-2 pt-1.5">
+        <div className="grid grid-cols-3 px-4 pt-1.5">
           {[
             { id: "feed" as const, label: "发现", icon: Flame },
-            { id: "explore" as const, label: "文献库", icon: Compass },
             { id: "saved" as const, label: "收藏夹", icon: Bookmark },
             { id: "profile" as const, label: "我的", icon: UserIcon },
           ].map((item) => {

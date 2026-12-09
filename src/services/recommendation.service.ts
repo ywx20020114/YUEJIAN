@@ -1,4 +1,11 @@
 import type { IRecommendationEngine } from "@/core/interfaces";
+import { CoarseRankerStage } from "@/core/recommender/coarse-ranker";
+import { FineRankerStage } from "@/core/recommender/fine-ranker";
+import { DiversityMixerStage } from "@/core/recommender/mixer";
+import { MultiPathRecallStage } from "@/core/recommender/recall";
+import { SparseSemanticVectorizer } from "@/core/recommender/text-vectorizer";
+import type { InternalPaperEntity, RankingContext } from "@/core/recommender/types";
+import { JournalTierEvaluator } from "@/core/recommender/venue-tier";
 import { safeJsonParseArray } from "@/lib/json";
 import { prisma } from "@/lib/prisma";
 import type {
@@ -11,27 +18,29 @@ import type {
 } from "@/types/domain";
 
 /**
- * 可解释的多因子加权文献推荐引擎。
+ * 现代多阶段学术文献推荐引擎（召回 -> 粗排 -> 精排 -> 混排）。
  *
- * 推荐打分公式（满分 100）：
- * 1. 兴趣标签匹配度（最高 55 分）：结合用户对标签的权重与论文在该标签下的分类置信度；
- * 2. 时效性衰减（最高 25 分）：采用指数衰减 `25 * exp(-daysOld / 45)`，保证科研前沿优先；
- * 3. 学术与社区热度（最高 15 分）：融合平台点赞、收藏与外部引用量 `log1p(...)`；
- * 4. 隐式正反馈加权（最高 5 分）：根据用户历史点赞/收藏过的标签给予微调加分。
- *
- * 扩展性说明：
- * 后续用户量与文献库突破 10 万级时，可将候选取回逻辑替换为 pgvector 向量召回，
- * 保持 `IRecommendationEngine` 接口契约不变，前端与 API 零改动。
+ * 完整流水线：
+ * 1. 召回层 (MultiPathRecallStage)：兴趣标签、收藏相似向量、顶刊热点、同大类跨细分探索 4 路召回；
+ * 2. 粗排层 (CoarseRankerStage)：O(N) 线性快速打分截断至 Top-120 高质量候选；
+ * 3. 精排层 (FineRankerStage)：融合时间双尺度衰减 (28%)、标签匹配 (26%)、
+ *    期刊水平与热度 (20%)、用户收藏 TF-IDF 余弦相似度 (18%) 与跨方向探索增益 (8%)；
+ * 4. 混排层 (DiversityMixerStage)：MMR 去冗余 + 同方向连续防扎堆 + 跨细分探索插槽注入。
  */
 export class WeightedRecommendationEngine implements IRecommendationEngine {
+  private readonly recallStage = new MultiPathRecallStage();
+  private readonly coarseRanker = new CoarseRankerStage();
+  private readonly fineRanker = new FineRankerStage();
+  private readonly mixer = new DiversityMixerStage();
+
   public async getFeed(query: PaperFeedQuery): Promise<PaperFeedResult> {
     const page = Math.max(1, query.page ?? 1);
-    const pageSize = Math.min(50, Math.max(1, query.pageSize ?? 16));
+    const pageSize = Math.min(50, Math.max(1, query.pageSize ?? 10));
     const sortMode = query.sort ?? "recommended";
 
     const publishedAfter = this.resolveTimeRangeDate(query.timeRange ?? "all");
 
-    // 1. 拉取用户兴趣标签及历史交互状态
+    // 1. 拉取用户兴趣标签、所属一级学科及历史交互（含收藏文献原文用于构建质心向量）
     const [userInterests, userInteractions] = query.userId
       ? await Promise.all([
           prisma.userInterest.findMany({
@@ -49,18 +58,28 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
         ])
       : [[], []];
 
-    const interestWeightByTagId = new Map<string, { weight: number; shortName: string }>();
+    const interestWeightByTagId = new Map<
+      string,
+      { weight: number; shortName: string; category: string }
+    >();
+    const userCategories = new Set<string>();
     for (const ui of userInterests) {
       interestWeightByTagId.set(ui.tagId, {
         weight: ui.weight,
         shortName: ui.tag.shortName,
+        category: ui.tag.category,
       });
+      userCategories.add(ui.tag.category);
     }
 
     const likedPaperIds = new Set<string>();
     const bookmarkedPaperIds = new Set<string>();
     const dismissedPaperIds = new Set<string>();
     const implicitTagAffinity = new Map<string, number>();
+    const interactionPapersMap = new Map<
+      string,
+      { paper: InternalPaperEntity; weight: number }
+    >();
 
     for (const inter of userInteractions) {
       if (inter.type === "LIKE") likedPaperIds.add(inter.paperId);
@@ -68,7 +87,15 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
       if (inter.type === "DISMISS") dismissedPaperIds.add(inter.paperId);
 
       if (inter.type === "LIKE" || inter.type === "BOOKMARK") {
-        const boost = inter.type === "BOOKMARK" ? 1.5 : 1.0;
+        const boost = inter.type === "BOOKMARK" ? 1.5 : 0.7;
+        const existing = interactionPapersMap.get(inter.paperId);
+        if (!existing || boost > existing.weight) {
+          interactionPapersMap.set(inter.paperId, {
+            paper: inter.paper as InternalPaperEntity,
+            weight: boost,
+          });
+        }
+
         for (const pt of inter.paper.tags) {
           implicitTagAffinity.set(
             pt.tagId,
@@ -78,7 +105,7 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
       }
     }
 
-    // 2. 构建基础结构化过滤条件
+    // 2. 构建基础结构化硬过滤条件
     const whereConditions: Record<string, unknown>[] = [];
 
     if (publishedAfter) {
@@ -125,7 +152,7 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
       });
     }
 
-    const candidates = await prisma.paper.findMany({
+    const eligiblePapers = (await prisma.paper.findMany({
       where: whereConditions.length > 0 ? { AND: whereConditions } : undefined,
       include: {
         tags: {
@@ -134,58 +161,105 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
         },
       },
       orderBy: [{ publishedAt: "desc" }],
-      take: 300,
-    });
+      take: 400,
+    })) as InternalPaperEntity[];
 
-    // 3. 计算推荐评分并映射为前端卡片 DTO（支持 seenIds 降权与 refreshSeed 换一批探索）
-    const nowMs = Date.now();
-    const seenSet = new Set(query.seenIds ?? []);
-    const refreshSeed = query.refreshSeed?.trim() || "";
-
-    const scoredItems = candidates.map((paper) => {
-      const dto = this.mapPaperToDTO(paper, {
-        liked: likedPaperIds.has(paper.id),
-        bookmarked: bookmarkedPaperIds.has(paper.id),
-        dismissed: dismissedPaperIds.has(paper.id),
+    // 3. 统一构建语料 TF-IDF 语义向量与用户收藏质心向量
+    const corpusDocsMap = new Map<
+      string,
+      { id: string; title: string; abstract: string; tagSlugs: string[] }
+    >();
+    for (const p of eligiblePapers) {
+      corpusDocsMap.set(p.id, {
+        id: p.id,
+        title: p.title,
+        abstract: p.abstract,
+        tagSlugs: p.tags.map((t) => t.tag.slug),
       });
+    }
+    for (const { paper } of interactionPapersMap.values()) {
+      if (!corpusDocsMap.has(paper.id)) {
+        corpusDocsMap.set(paper.id, {
+          id: paper.id,
+          title: paper.title,
+          abstract: paper.abstract,
+          tagSlugs: paper.tags.map((t) => t.tag.slug),
+        });
+      }
+    }
 
-      const { score, reason } = this.computeRecommendationScore(
+    const vectorsByPaperId = SparseSemanticVectorizer.buildCorpusVectors(
+      Array.from(corpusDocsMap.values())
+    );
+
+    const bookmarkVectorInputs = Array.from(interactionPapersMap.values())
+      .map(({ paper, weight }) => ({
+        vector: vectorsByPaperId.get(paper.id) ?? new Map<string, number>(),
+        weight,
+      }))
+      .filter((x) => x.vector.size > 0);
+
+    const bookmarkCentroidVector =
+      SparseSemanticVectorizer.buildWeightedCentroid(bookmarkVectorInputs);
+
+    const ctx: RankingContext = {
+      nowMs: Date.now(),
+      interestWeightByTagId,
+      userCategories,
+      implicitTagAffinity,
+      bookmarkCentroidVector,
+      likedPaperIds,
+      bookmarkedPaperIds,
+      dismissedPaperIds,
+      seenPaperIds: new Set(query.seenIds ?? []),
+      refreshSeed: query.refreshSeed?.trim() || "",
+      isExplicitTagFiltered: Boolean(query.tagSlugs && query.tagSlugs.length > 0),
+    };
+
+    // 4. 运行核心推荐流水线或确定性排序（最新 / 最热 / 收藏夹）
+    let orderedDTOs: PaperCardDTO[];
+
+    if (sortMode === "recommended" && !query.onlyBookmarked) {
+      const recalled = this.recallStage.recall(eligiblePapers, vectorsByPaperId, ctx);
+      const coarsePruned = this.coarseRanker.rankAndPrune(recalled, ctx, 120);
+      const fineRanked = this.fineRanker.rank(coarsePruned, ctx);
+      const mixed = this.mixer.mix(fineRanked, ctx, 0.78);
+      orderedDTOs = mixed.map((m) => m.dto);
+    } else {
+      const allAsRecalled = eligiblePapers.map((paper) => ({
         paper,
-        interestWeightByTagId,
-        implicitTagAffinity,
-        nowMs
-      );
+        recallPaths: new Set<"interest">(["interest"]),
+        coarseScore: 0,
+        vector: vectorsByPaperId.get(paper.id) ?? new Map(),
+        venueInfo: JournalTierEvaluator.evaluate(paper.journal, paper.sourceType),
+      }));
+      const enriched = this.fineRanker.rank(allAsRecalled, ctx);
 
-      const isSeen = seenSet.has(paper.id);
-      const jitter = refreshSeed ? this.computeSeededJitter(paper.id, refreshSeed) : 0;
-      const finalScore = Number(
-        Math.max(0, score + jitter - (isSeen ? 45 : 0)).toFixed(1)
-      );
-
-      dto.recommendationScore = finalScore;
-      dto.recommendationReason = reason;
-      return dto;
-    });
-
-    // 4. 按用户选择的排序模式进行排序
-    scoredItems.sort((a, b) => {
       if (sortMode === "latest") {
-        return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
+        enriched.sort(
+          (a, b) => b.paper.publishedAt.getTime() - a.paper.publishedAt.getTime()
+        );
+      } else if (sortMode === "popular") {
+        enriched.sort((a, b) => {
+          const popA =
+            a.venueInfo.score * 40 +
+            a.paper.citationCount +
+            a.paper.bookmarkCount * 3 +
+            a.paper.likeCount * 2;
+          const popB =
+            b.venueInfo.score * 40 +
+            b.paper.citationCount +
+            b.paper.bookmarkCount * 3 +
+            b.paper.likeCount * 2;
+          return popB - popA;
+        });
       }
-      if (sortMode === "popular") {
-        const popA = a.likeCount * 2 + a.bookmarkCount * 3 + a.citationCount;
-        const popB = b.likeCount * 2 + b.bookmarkCount * 3 + b.citationCount;
-        return popB - popA;
-      }
-      // 默认推荐流：推荐分优先，同分按最新时间
-      const scoreDiff = (b.recommendationScore ?? 0) - (a.recommendationScore ?? 0);
-      if (Math.abs(scoreDiff) > 0.2) return scoreDiff;
-      return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime();
-    });
+      orderedDTOs = enriched.map((e) => e.dto);
+    }
 
-    const total = scoredItems.length;
+    const total = orderedDTOs.length;
     const startIdx = (page - 1) * pageSize;
-    const items = scoredItems.slice(startIdx, startIdx + pageSize);
+    const items = orderedDTOs.slice(startIdx, startIdx + pageSize);
 
     return {
       items,
@@ -249,91 +323,10 @@ export class WeightedRecommendationEngine implements IRecommendationEngine {
   }
 
   /**
-   * 公开纯函数：计算单篇文献的可解释推荐分（便于单元测试与参数调优）。
-   */
-  public computeRecommendationScore(
-    paper: {
-      publishedAt: Date;
-      likeCount: number;
-      bookmarkCount: number;
-      citationCount: number;
-      tags: Array<{ tagId: string; confidence: number; tag: { shortName: string } }>;
-    },
-    interestWeightByTagId: Map<string, { weight: number; shortName: string }>,
-    implicitTagAffinity: Map<string, number>,
-    nowMs = Date.now()
-  ): { score: number; reason?: string } {
-    // A. 兴趣标签匹配度（最高 55 分）
-    let tagScoreRaw = 0;
-    let bestMatchedLabel = "";
-    let bestTagContribution = 0;
-
-    if (interestWeightByTagId.size > 0) {
-      for (const pt of paper.tags) {
-        const userPref = interestWeightByTagId.get(pt.tagId);
-        if (!userPref) continue;
-        const contribution = userPref.weight * pt.confidence;
-        tagScoreRaw += contribution;
-        if (contribution > bestTagContribution) {
-          bestTagContribution = contribution;
-          bestMatchedLabel = userPref.shortName;
-        }
-      }
-    } else {
-      // 未登录或未选兴趣时给予温和基础分
-      tagScoreRaw = 0.65;
-    }
-
-    const interestScore = Math.min(55, tagScoreRaw * 35);
-
-    // B. 时效性衰减（最高 25 分，半衰期约 45 天）
-    const daysOld = Math.max(
-      0,
-      (nowMs - paper.publishedAt.getTime()) / (1000 * 60 * 60 * 24)
-    );
-    const recencyScore = 25 * Math.exp(-daysOld / 45);
-
-    // C. 学术与社区热度（最高 15 分）
-    const popularitySignal =
-      paper.likeCount * 2 + paper.bookmarkCount * 3 + paper.citationCount * 0.25;
-    const popularityScore = Math.min(15, Math.log1p(popularitySignal) * 3.5);
-
-    // D. 隐式正反馈加权（最高 5 分）
-    let implicitRaw = 0;
-    for (const pt of paper.tags) {
-      implicitRaw += implicitTagAffinity.get(pt.tagId) ?? 0;
-    }
-    const implicitScore = Math.min(5, implicitRaw * 1.2);
-
-    const total = Number(
-      Math.min(100, interestScore + recencyScore + popularityScore + implicitScore).toFixed(1)
-    );
-
-    let reason: string | undefined;
-    if (bestMatchedLabel) {
-      reason = `命中兴趣 · ${bestMatchedLabel}`;
-    } else if (daysOld <= 14) {
-      reason = "近期前沿速递";
-    } else if (paper.citationCount >= 20 || paper.bookmarkCount >= 5) {
-      reason = "领域高关注度";
-    }
-
-    return { score: total, reason };
-  }
-
-  /**
-   * 基于 FNV-1a 哈希生成稳定的 [0, 6.0] 探索扰动分，
-   * 确保下拉刷新“换一批”在保持相关性的同时每次呈现新排序。
+   * 保留供单测与兼容校验的打分代理方法。
    */
   public computeSeededJitter(paperId: string, refreshSeed: string): number {
-    const input = `${paperId}:${refreshSeed}`;
-    let hash = 2166136261;
-    for (let i = 0; i < input.length; i++) {
-      hash ^= input.charCodeAt(i);
-      hash = Math.imul(hash, 16777619);
-    }
-    const normalized = (hash >>> 0) / 4294967295;
-    return Number((normalized * 6).toFixed(2));
+    return this.fineRanker.computeSeededJitter(paperId, refreshSeed);
   }
 
   private resolveTimeRangeDate(range: TimeRangeFilter): Date | null {

@@ -13,7 +13,7 @@
                ▼
 [ Application Services (src/services) ]
   ├── UserService                (账号/鉴权/兴趣画像)
-  ├── WeightedRecommendationEngine (IRecommendationEngine，支持 seenIds 降权与换一批探索重排)
+  ├── WeightedRecommendationEngine (四段式推荐流水线：多路召回 -> 粗排 -> 精排 -> MMR混排)
   ├── IngestionService           (多源抓取/防重/打标/速读编排)
   └── BackgroundSyncScheduler    (6小时冷却巡检 + 启动定时 + 无感异步刷新)
                │
@@ -21,6 +21,8 @@
 [ Domain Interfaces & Adapters (src/core) ]
   ├── ILiteratureSourceProvider  ──> arXiv + Crossref + PubMed + DOAJ（默认直连）
   │                                + OpenAlex / Semantic Scholar（配置 Key 后激活）
+  ├── Recommender Pipeline       ──> Recall / CoarseRanker / FineRanker / DiversityMixer (MMR)
+  │                                + JournalTierEvaluator (S/A/B/C) + SparseSemanticVectorizer (TF-IDF)
   ├── ITagClassifier             ──> KeywordTagClassifier / [可扩展 Embedding 分类]
   └── IPaperSummarizer           ──> AdaptivePaperSummarizer (启发式 / LLM)
                │
