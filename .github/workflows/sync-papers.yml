@@ -1,0 +1,22 @@
+name: 每日自动同步有机半导体最新文献
+
+on:
+  schedule:
+    # 每天北京时间 08:00 (UTC 00:00) 定时触发一次
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 调用部署实例同步接口拉取 Crossref 与 arXiv 最新文献
+        run: |
+          if [ -z "${{ secrets.YUEJIAN_BASE_URL }}" ] || [ -z "${{ secrets.SYNC_ADMIN_TOKEN }}" ]; then
+            echo "未配置 YUEJIAN_BASE_URL 或 SYNC_ADMIN_TOKEN，跳过远程同步。"
+            exit 0
+          fi
+          curl -f -X POST "${{ secrets.YUEJIAN_BASE_URL }}/api/papers/sync" \
+            -H "Content-Type: application/json" \
+            -H "x-sync-token: ${{ secrets.SYNC_ADMIN_TOKEN }}" \
+            -d '{"perTagLimit": 3}'

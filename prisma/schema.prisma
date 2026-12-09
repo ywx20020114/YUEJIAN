@@ -1,0 +1,146 @@
+// ==============================================================================
+// 阅见 (YueJian) 数据库模型定义 (Prisma ORM)
+//
+// 扩展性说明：
+// 1. 本地开发 / 零成本单机验证默认使用 SQLite (provider = "sqlite")；
+// 2. 上线至国内云数据库（MemFire Cloud / 腾讯云 PostgreSQL / Sealos 等）时，
+//    仅需将 datasource.provider 改为 "postgresql" 并配置 DATABASE_URL 即可迁移。
+// 3. 为保证 SQLite 与 PostgreSQL 完全兼容，数组和扩展字段统一采用 JSON 字符串存储，
+//    由应用层 Zod Schema 进行强类型序列化与校验。
+// ==============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// 科研人员用户表
+model User {
+  id                  String            @id @default(cuid())
+  email               String            @unique
+  passwordHash        String
+  displayName         String
+  affiliation         String            @default("")
+  role                String            @default("RESEARCHER") // RESEARCHER | ADMIN
+  onboardingCompleted Boolean           @default(false)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  interests           UserInterest[]
+  interactions        UserInteraction[]
+}
+
+/// 领域兴趣标签表（支持多学科扩展，首期聚焦有机半导体）
+model InterestTag {
+  id           String         @id @default(cuid())
+  slug         String         @unique
+  name         String
+  shortName    String
+  category     String         @default("有机半导体")
+  description  String
+  colorToken   String         @default("rose")
+  keywordsJson String         @default("[]")
+  sortOrder    Int            @default(0)
+  createdAt    DateTime       @default(now())
+
+  users        UserInterest[]
+  papers       PaperTag[]
+
+  @@index([category, sortOrder])
+}
+
+/// 用户兴趣标签关联表（含动态偏好权重，为后续个性化反馈调优预留）
+model UserInterest {
+  id        String      @id @default(cuid())
+  userId    String
+  tagId     String
+  weight    Float       @default(1.0)
+  createdAt DateTime    @default(now())
+
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tag       InterestTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tagId])
+  @@index([userId])
+}
+
+/// 学术文献核心表
+model Paper {
+  id             String            @id @default(cuid())
+  externalId     String            @unique
+  doi            String?
+  arxivId        String?
+  source         String            // CROSSREF | ARXIV | OPENALEX | CURATED
+  sourceType     String            // JOURNAL | PREPRINT
+  title          String
+  cardHeadline   String
+  oneLineSummary String
+  highlightsJson String            @default("[]")
+  abstract       String
+  authorsJson    String            @default("[]")
+  journal        String
+  publishedAt    DateTime
+  url            String
+  pdfUrl         String?
+  citationCount  Int               @default(0)
+  likeCount      Int               @default(0)
+  bookmarkCount  Int               @default(0)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  tags           PaperTag[]
+  interactions   UserInteraction[]
+
+  @@index([publishedAt])
+  @@index([sourceType, publishedAt])
+  @@index([doi])
+  @@index([arxivId])
+}
+
+/// 文献与兴趣标签多对多映射（附带分类置信度）
+model PaperTag {
+  id         String      @id @default(cuid())
+  paperId    String
+  tagId      String
+  confidence Float       @default(0.8)
+
+  paper      Paper       @relation(fields: [paperId], references: [id], onDelete: Cascade)
+  tag        InterestTag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([paperId, tagId])
+  @@index([tagId])
+}
+
+/// 用户与文献的交互行为（点赞、收藏、不感兴趣）
+model UserInteraction {
+  id        String   @id @default(cuid())
+  userId    String
+  paperId   String
+  type      String   // LIKE | BOOKMARK | DISMISS
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paper     Paper    @relation(fields: [paperId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, paperId, type])
+  @@index([userId, type])
+}
+
+/// 文献抓取与同步审计日志（可观测性）
+model SyncLog {
+  id            String   @id @default(cuid())
+  provider      String
+  query         String
+  fetchedCount  Int      @default(0)
+  upsertedCount Int      @default(0)
+  status        String   // SUCCESS | PARTIAL | FAILED
+  errorMessage  String?
+  durationMs    Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  @@index([createdAt])
+}

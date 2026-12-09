@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #f6f7f9;
+    color: #0f172a;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+}
+
+/* 隐藏横向滚动条但保留触控滑动体验 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 安全的底部内边距（适配 iOS 刘海屏 PWA 独立模式） */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* 启动欢迎页专属微动效 */
+@keyframes splashLogoIn {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.84);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes splashFadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes splashLineGrow {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.15);
+  }
+  100% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes splashRingPulse {
+  0% {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes splashGlowBreath {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.08);
+  }
+}
+
+.animate-splash-logo {
+  animation: splashLogoIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-splash-title {
+  animation: splashFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.25s forwards;
+}
+
+.animate-splash-slogan {
+  animation: splashFadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.5s forwards;
+}
+
+.animate-splash-badge {
+  animation: splashFadeUp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.75s forwards;
+}
+
+.animate-splash-line {
+  animation: splashLineGrow 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.65s both;
+}
+
+.animate-splash-ring {
+  animation: splashRingPulse 1.6s cubic-bezier(0.22, 1, 0.36, 1) 0.15s infinite;
+}
+
+.animate-splash-glow {
+  animation: splashGlowBreath 2.4s ease-in-out infinite;
+}

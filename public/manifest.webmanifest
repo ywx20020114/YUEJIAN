@@ -1,0 +1,24 @@
+{
+  "name": "阅见 YueJian - 每天，阅见值得跟的论文",
+  "short_name": "阅见",
+  "description": "每天，阅见值得跟的论文。面向科研人员的领域文献卡片式推荐与筛选应用，首期聚焦有机半导体材料与器件。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F6F7F9",
+  "theme_color": "#FFFFFF",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
