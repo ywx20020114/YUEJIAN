@@ -47,7 +47,10 @@ export class CrossrefLiteratureProvider implements ILiteratureSourceProvider {
     url.searchParams.set("rows", String(params.limit));
     url.searchParams.set("sort", "published");
     url.searchParams.set("order", "desc");
-    url.searchParams.set("filter", "type:journal-article,from-pub-date:2024-01-01");
+    url.searchParams.set(
+      "filter",
+      "type:journal-article,has-abstract:true,from-pub-date:2024-01-01"
+    );
     url.searchParams.set("mailto", appConfig.contactEmail);
 
     const res = await fetch(url.toString(), {
@@ -114,10 +117,13 @@ export class CrossrefLiteratureProvider implements ILiteratureSourceProvider {
   }
 
   private parseDateParts(parts?: number[]): Date {
-    if (!parts || parts.length === 0) return new Date();
-    const year = parts[0] || new Date().getFullYear();
+    const now = new Date();
+    if (!parts || parts.length === 0) return now;
+    const year = parts[0] || now.getFullYear();
     const month = (parts[1] || 1) - 1;
     const day = parts[2] || 1;
-    return new Date(Date.UTC(year, month, day));
+    const parsed = new Date(Date.UTC(year, month, day));
+    // 防止期刊 ahead-of-print 未来排期日期长期霸占最新排序榜首
+    return parsed.getTime() > now.getTime() ? now : parsed;
   }
 }

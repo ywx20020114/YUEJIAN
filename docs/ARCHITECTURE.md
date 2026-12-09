@@ -19,7 +19,8 @@
                │
                ▼
 [ Domain Interfaces & Adapters (src/core) ]
-  ├── ILiteratureSourceProvider  ──> Crossref / arXiv / OpenAlex / [可扩展 CNKI 等]
+  ├── ILiteratureSourceProvider  ──> arXiv + Crossref + PubMed + DOAJ（默认直连）
+  │                                + OpenAlex / Semantic Scholar（配置 Key 后激活）
   ├── ITagClassifier             ──> KeywordTagClassifier / [可扩展 Embedding 分类]
   └── IPaperSummarizer           ──> AdaptivePaperSummarizer (启发式 / LLM)
                │

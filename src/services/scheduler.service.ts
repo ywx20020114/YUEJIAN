@@ -69,7 +69,7 @@ export class BackgroundSyncScheduler {
           await syncExecutor();
         } else {
           const ingestion = new IngestionService();
-          await ingestion.syncLatestOrganicSemiconductorPapers({ perTagLimit: 2 });
+          await ingestion.syncLatestOrganicSemiconductorPapers({ perTagLimit: 4 });
         }
       } finally {
         globalForScheduler.__yuejianSyncPromise = null;

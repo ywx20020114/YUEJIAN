@@ -4,7 +4,14 @@
  */
 
 export type UserRole = "RESEARCHER" | "ADMIN";
-export type PaperSource = "CROSSREF" | "ARXIV" | "OPENALEX" | "CURATED";
+export type PaperSource =
+  | "CROSSREF"
+  | "ARXIV"
+  | "PUBMED"
+  | "DOAJ"
+  | "OPENALEX"
+  | "SEMANTIC_SCHOLAR"
+  | "CURATED";
 export type PaperSourceType = "JOURNAL" | "PREPRINT";
 export type InteractionType = "LIKE" | "BOOKMARK" | "DISMISS";
 export type FeedSortMode = "recommended" | "latest" | "popular";

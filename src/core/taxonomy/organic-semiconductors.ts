@@ -21,6 +21,8 @@ export interface TaxonomyTagDefinition {
   ingestionQueries: {
     arxiv: string;
     crossref: string;
+    /** 精确简短核心词，适配 PubMed / DOAJ 等默认 AND 匹配的检索接口 */
+    keyword: string;
   };
 }
 
@@ -48,6 +50,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"organic solar cell" OR all:"organic photovoltaic" OR all:"non-fullerene acceptor"',
       crossref: "organic solar cell non-fullerene acceptor photovoltaic",
+      keyword: "organic solar cell",
     },
   },
   {
@@ -73,6 +76,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"organic light-emitting" OR all:"TADF" OR all:"OLED"',
       crossref: "organic light-emitting diode TADF electroluminescence",
+      keyword: "organic light-emitting diode",
     },
   },
   {
@@ -98,6 +102,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"organic field-effect transistor" OR all:"OFET" OR all:"organic transistor"',
       crossref: "organic field-effect transistor carrier mobility",
+      keyword: "organic field-effect transistor",
     },
   },
   {
@@ -122,6 +127,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"organic electrochemical transistor" OR all:"OECT" OR all:"mixed ionic-electronic"',
       crossref: "organic electrochemical transistor mixed ionic-electronic",
+      keyword: "organic electrochemical transistor",
     },
   },
   {
@@ -147,6 +153,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"conjugated polymer" AND all:"organic semiconductor"',
       crossref: "conjugated polymer organic semiconductor molecular design",
+      keyword: "conjugated polymer semiconductor",
     },
   },
   {
@@ -172,6 +179,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"organic semiconductor" AND (all:"exciton" OR all:"charge transport" OR all:"morphology")',
       crossref: "organic semiconductor morphology exciton GIWAXS charge transport",
+      keyword: "organic semiconductor",
     },
   },
   {
@@ -195,6 +203,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"organic thermoelectric" OR (all:"thermoelectric" AND all:"conjugated polymer")',
       crossref: "organic thermoelectric Seebeck molecular doping",
+      keyword: "organic thermoelectric",
     },
   },
   {
@@ -219,6 +228,7 @@ export const ORGANIC_SEMICONDUCTOR_TAXONOMY: TaxonomyTagDefinition[] = [
     ingestionQueries: {
       arxiv: 'all:"stretchable" AND all:"organic semiconductor"',
       crossref: "stretchable organic semiconductor wearable printed electronics",
+      keyword: "stretchable organic electronics",
     },
   },
 ];

@@ -6,7 +6,10 @@ import type {
 import { KeywordTagClassifier } from "@/core/classifiers/keyword-classifier";
 import { ArxivLiteratureProvider } from "@/core/providers/arxiv-provider";
 import { CrossrefLiteratureProvider } from "@/core/providers/crossref-provider";
+import { DoajLiteratureProvider } from "@/core/providers/doaj-provider";
 import { OpenAlexLiteratureProvider } from "@/core/providers/openalex-provider";
+import { PubmedLiteratureProvider } from "@/core/providers/pubmed-provider";
+import { SemanticScholarLiteratureProvider } from "@/core/providers/semantic-scholar-provider";
 import { AdaptivePaperSummarizer } from "@/core/summarizers/card-summarizer";
 import { ORGANIC_SEMICONDUCTOR_TAXONOMY } from "@/core/taxonomy/organic-semiconductors";
 import { safeJsonParseArray } from "@/lib/json";
@@ -46,7 +49,10 @@ export class IngestionService {
     this.providers = deps?.providers ?? [
       new ArxivLiteratureProvider(),
       new CrossrefLiteratureProvider(),
+      new PubmedLiteratureProvider(),
+      new DoajLiteratureProvider(),
       new OpenAlexLiteratureProvider(),
+      new SemanticScholarLiteratureProvider(),
     ];
     this.classifier = deps?.classifier ?? new KeywordTagClassifier();
     this.summarizer = deps?.summarizer ?? new AdaptivePaperSummarizer();
@@ -123,7 +129,9 @@ export class IngestionService {
         const query =
           provider.name === "arxiv"
             ? tax.ingestionQueries.arxiv
-            : tax.ingestionQueries.crossref;
+            : provider.name === "crossref"
+              ? tax.ingestionQueries.crossref
+              : tax.ingestionQueries.keyword;
 
         try {
           const papers = await provider.fetchLatestPapers({
@@ -231,18 +239,31 @@ export class IngestionService {
       return false;
     }
 
+    const shouldUpgradeSummary =
+      Boolean(existing) &&
+      existing!.source !== "CURATED" &&
+      rawPaper.abstract.length > existing!.abstract.length + 40;
+
     const paperRecord = await prisma.paper.upsert({
       where: {
         externalId: existing?.externalId ?? rawPaper.externalId,
       },
       update: {
         title: rawPaper.title,
-        abstract: rawPaper.abstract,
+        abstract: shouldUpgradeSummary ? rawPaper.abstract : existing?.abstract ?? rawPaper.abstract,
+        cardHeadline: shouldUpgradeSummary ? summary.cardHeadline : undefined,
+        oneLineSummary: shouldUpgradeSummary ? summary.oneLineSummary : undefined,
+        highlightsJson: shouldUpgradeSummary
+          ? JSON.stringify(summary.highlights)
+          : undefined,
         journal: rawPaper.journal,
         publishedAt: rawPaper.publishedAt,
         url: rawPaper.url,
         pdfUrl: rawPaper.pdfUrl ?? undefined,
-        citationCount: rawPaper.citationCount ?? 0,
+        citationCount: Math.max(
+          existing?.citationCount ?? 0,
+          rawPaper.citationCount ?? 0
+        ),
       },
       create: {
         externalId: rawPaper.externalId,

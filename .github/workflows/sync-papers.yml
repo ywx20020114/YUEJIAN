@@ -19,4 +19,4 @@ jobs:
           curl -f -X POST "${{ secrets.YUEJIAN_BASE_URL }}/api/papers/sync" \
             -H "Content-Type: application/json" \
             -H "x-sync-token: ${{ secrets.SYNC_ADMIN_TOKEN }}" \
-            -d '{"perTagLimit": 3}'
+            -d '{"perTagLimit": 5}'
