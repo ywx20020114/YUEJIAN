@@ -23,7 +23,7 @@ RUN if [ "$DB_PROVIDER" = "postgresql" ]; then \
       sed -i 's/provider = "sqlite"/provider = "postgresql"/' prisma/schema.prisma; \
     fi
 RUN npx prisma generate
-RUN node node_modules/esbuild/bin/esbuild prisma/seed.ts --bundle --platform=node --external:@prisma/client --outfile=prisma/seed.cjs
+RUN ./node_modules/.bin/tsc prisma/seed.ts --outDir prisma/seed-dist --module commonjs --moduleResolution node --target ES2022 --esModuleInterop --skipLibCheck
 RUN npm run build
 
 FROM base AS runner

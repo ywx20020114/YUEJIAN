@@ -15,7 +15,7 @@ until prisma db push --skip-generate; do
 done
 
 echo "[Entrypoint] 正在校验并初始化默认标签与起始数据..."
-node prisma/seed.cjs
+node prisma/seed-dist/prisma/seed.js
 
 echo "[Entrypoint] 启动 阅见 (YueJian) Web 服务..."
 exec node server.js

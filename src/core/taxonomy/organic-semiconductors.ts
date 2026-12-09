@@ -1,4 +1,4 @@
-import type { TagKeywordRule } from "@/types/domain";
+import type { TagKeywordRule } from "../../types/domain";
 
 /**
  * 有机半导体（Organic Semiconductors）领域兴趣标签知识体系。
